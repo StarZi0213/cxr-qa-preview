@@ -1,0 +1,42 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>CXR / QA Explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#172739;font:15px/1.5 system-ui}header,nav,footer,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#112333;color:white;padding:17px 3%;font-size:19px}header b{color:#6de3cf}small,.tag{font:12px monospace;letter-spacing:.6px}header small,.push{margin-left:auto}main{max-width:1640px;margin:auto;padding:20px 3%}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #ced9e1;padding:9px 12px;border-radius:7px;max-width:100%}button,select{cursor:pointer}button:hover,button.on{border-color:#00897f;color:#00756e;background:#e5faf6}button:disabled{opacity:.45;cursor:default}input{flex:1;min-width:160px}section{display:grid;grid-template-columns:55% 45%;background:white;border-radius:14px;overflow:hidden;margin-top:16px;box-shadow:0 4px 20px #1537470a}article{background:#09131d;color:#ebf5fa;display:flex;flex-direction:column;justify-content:space-between}.bar,footer{padding:13px 18px}.bar button{background:#203341;border-color:#415362;color:white}.bar .on{color:#61efce;border-color:currentColor}#film{position:relative;margin:auto;cursor:zoom-in}img{display:block;max-width:100%;max-height:70vh}#film i{position:absolute;border:2px solid #53fcdc;box-shadow:0 0 0 1px #0006}#film:fullscreen{background:black;display:grid;place-items:center;cursor:zoom-out}#film:fullscreen img{max-height:100vh}aside{padding:clamp(16px,2vw,34px);display:flex;flex-direction:column;gap:16px}h2{font-size:clamp(18px,1.5vw,25px);line-height:1.38;margin:0}.tag{color:#00786f;text-transform:uppercase}#opts button{text-align:left;display:flex;width:100%;gap:12px;margin-bottom:8px;padding:12px}#opts b{color:#638192}#opts button.good,#answer{background:#e1f8ef;color:#09604c;border-color:#5cc3a8}#answer{padding:14px;border-radius:8px}#show{background:#087a71;color:white;border:none;padding:13px}aside footer{margin-top:auto;border-top:1px solid #dee7ec;padding:16px 0 0}#nums{display:flex;gap:5px;flex-wrap:wrap}#nums button{padding:4px 9px;font-size:13px}section[hidden]{display:none}@media(max-width:850px){section{grid-template-columns:100%}nav>*{flex:auto}header small{margin:0}img{max-height:60vh}}
+</style>
+<header><b>▥ CXR</b> / QA Explorer <small>300 RADIOGRAPHS · 3,615 QUESTIONS</small></header>
+<main><nav><input id="search" placeholder="Search questions and answers…" aria-label="Search"><select id="label" aria-label="Finding"><option value="">All findings</option></select><select id="task" aria-label="Task"><option value="">All tasks</option></select><button id="reset">Reset</button></nav>
+<p id="status"></p><section id="panel"><article>
+<div class="bar"><button id="prev">‹</button><select id="pick" aria-label="Case"></select><button id="next">›</button><button class="push" id="box">Region</button><button id="zoom">Expand ↗</button></div>
+<div id="film"><div style="position:relative"><img id="scan" alt="Chest radiograph"><div id="overlay"></div></div></div>
+<footer><small id="size"></small><small class="push" id="mode"></small></footer></article>
+<aside><div id="nums"></div><div class="tag" id="kind"></div><h2 id="promptText"></h2><div id="opts"></div><button id="show">Reveal answer</button><div id="answer" hidden></div><footer><button id="back">← Previous</button><small id="position" class="push"></small><button id="forward">Next →</button></footer></aside></section>
+<footer><small>Research use only · Coordinates refer to the original image dimensions.</small></footer></main>
+<script src="data.js"></script><script>
+const $=id=>document.getElementById(id),all=cases.flatMap(c=>c.qs),pretty=t=>t.replaceAll('_',' ');
+for(const [id,k] of [['label','c'],['task','t']]){for(const v of [...new Set(all.map(q=>q[k]))].sort())$(id).add(new Option(pretty(v),v));$(id).onchange=filter}
+let list,j,k,q,visible;
+function filter(){
+ const term=$('search').value.trim().toLowerCase();
+ list=cases.map(c=>({...c,qs:c.qs.filter(x=>(!$('label').value||x.c===$('label').value)&&(!$('task').value||x.t===$('task').value)&&[x.q,x.a,x.c,...x.o].join(' ').toLowerCase().includes(term))})).filter(c=>c.qs.length);
+ $('status').textContent=list.length?list.length+' cases · '+list.reduce((n,c)=>n+c.qs.length,0).toLocaleString('en-US')+' questions':'No matches. Try another search or reset the filters.';
+ $('panel').hidden=!list.length;$('pick').replaceChildren(...list.map((c,i)=>new Option('Case '+String(c.n).padStart(3,'0'),i)));if(list.length)go(0,0)
+}
+function go(a,b){
+ j=a;k=b;const c=list[j];q=c.qs[k];$('pick').selectedIndex=j;
+ $('prev').disabled=!j;$('next').disabled=j===list.length-1;
+ $('back').disabled=!j&&!k;$('forward').disabled=$('next').disabled&&k===c.qs.length-1;
+ $('scan').src='images/'+c.n+'.png';$('size').textContent='REFERENCE '+c.w+' × '+c.h;
+ $('mode').textContent=q.roi?'ROI PROMPT':'FULL IMAGE PROMPT';visible=q.roi;$('box').disabled=!q.b.length;draw();
+ $('nums').replaceChildren(...c.qs.map((x,i)=>{let el=document.createElement('button');el.textContent=x.i;el.className=i===k?'on':'';el.onclick=()=>go(j,i);return el}));
+ $('kind').textContent=pretty(q.t);$('promptText').textContent=q.q;
+ $('answer').hidden=true;$('answer').textContent=q.a;$('show').textContent='Reveal answer';
+ $('opts').replaceChildren(...q.o.map((o,i)=>{let el=document.createElement('button'),letter=document.createElement('b');letter.textContent='ABCD'[i];el.append(letter,o);el.onclick=()=>{if(q.t!=='vote_multiselect_labels')for(let e of $('opts').children)if(e!==el)e.classList.remove('on');el.classList.toggle('on')};return el}));
+ $('position').textContent=(k+1)+' / '+c.qs.length;
+}
+function draw(){$('box').classList.toggle('on',visible);$('overlay').replaceChildren(...(visible?q.b:[]).map(([x,y,w,h])=>{let e=document.createElement('i');Object.assign(e.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%'});return e}))}
+$('box').onclick=()=>{visible=!visible;draw()};
+$('show').onclick=()=>{let hide=$('answer').hidden=!$('answer').hidden;$('show').textContent=hide?'Reveal answer':'Hide answer';Array.from($('opts').children).forEach((el,i)=>el.classList.toggle('good',!hide&&(q.a===q.o[i]||q.a.split('; ').includes(q.o[i]))))};
+$('search').oninput=filter;$('reset').onclick=()=>{for(let id of ['search','label','task'])$(id).value='';filter()};
+$('pick').onchange=e=>go(+e.target.value,0);$('prev').onclick=()=>go(j-1,0);$('next').onclick=()=>go(j+1,0);
+$('back').onclick=()=>k?go(j,k-1):go(j-1,list[j-1].qs.length-1);$('forward').onclick=()=>k+1<list[j].qs.length?go(j,k+1):go(j+1,0);
+$('film').onclick=$('zoom').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('film').requestFullscreen();filter();
+</script></html>
